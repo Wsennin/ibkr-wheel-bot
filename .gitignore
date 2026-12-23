@@ -1,0 +1,41 @@
+# Secrets and machine-specific config — never commit these
+.env
+.env.*
+!.env.example
+jts.ini*
+!jts.ini.example
+*.bak*
+*.pem
+*.key
+
+# Runtime data
+pgdata/
+backups/
+/reports/
+logs/
+*.log
+*.db
+.cache/
+screening_logs/
+backtest/_cache/
+backtest/output/
+backtest/_historical/
+
+# Python
+__pycache__/
+*.py[cod]
+venv/
+.venv/
+*.egg-info/
+dist/
+build/
+
+# Test/coverage artifacts
+.pytest_cache/
+.coverage
+htmlcov/
+coverage-report/
+
+# Editors
+.idea/
+.vscode/

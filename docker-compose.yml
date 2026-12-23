@@ -1,0 +1,75 @@
+services:
+  # 1. The Headless IBKR Gateway
+  ib-gateway:
+    image: ghcr.io/gnzsnz/ib-gateway:latest
+    container_name: ib_gateway
+    environment:
+      - TWS_USERID=${IB_USER_ID}     # Pass your paper trading username via .env file
+      - TWS_PASSWORD=${IB_PASSWORD}  # Pass your paper trading password via .env file
+      - TRADING_MODE=paper           # Force paper trading mode
+      - READ_ONLY_API=no             # Allow write access (order placement)
+      - VNC_SERVER_PASSWORD=${VNC_SERVER_PASSWORD:?set in .env}   # Password to view the GUI via VNC if needed
+      - TRUSTED_TWS_API_CLIENT_IPS=127.0.0.1;0.0.0.0/0   # Allow API connections from any Docker container
+    ports:
+      - "127.0.0.1:4002:4002"                  # API port for paper trading
+      - "127.0.0.1:5900:5900"                  # VNC port for remote desktop viewing
+    volumes:
+      - ./jts.ini:/home/ibgateway/Jts/jts.ini  # Allow API connections from any Docker container
+    restart: always
+
+  # 2. The State Machine (Database)
+  postgres-db:
+    image: postgres:15-alpine
+    container_name: wheel_db
+    environment:
+      - POSTGRES_USER=wheel_admin
+      - POSTGRES_PASSWORD=${DB_PASSWORD:?set in .env}
+      - POSTGRES_DB=wheel_state
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - ./pgdata:/var/lib/postgresql/data
+    restart: always
+
+  # 3. The Trading Bot (Python Engine)
+  python-bot:
+    build: .
+    container_name: wheel_engine
+    depends_on:
+      - ib-gateway
+      - postgres-db
+    environment:
+      - DB_HOST=postgres-db
+      - DB_USER=wheel_admin
+      - DB_PASSWORD=${DB_PASSWORD:?set in .env}
+      - DB_NAME=wheel_state
+      - IB_HOST=ib-gateway
+      - IB_PORT=4004   # Use internal API port (bypasses socat which rejects non-localhost)
+      - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN}
+      - TELEGRAM_CHAT_ID=${TELEGRAM_CHAT_ID}
+    volumes:
+      - .:/app  # Mounts the project directory so you can edit code live
+      - ./reports:/app/reports  # Persistent local reports (CSV/HTML)
+    stop_grace_period: 10s
+    restart: unless-stopped
+
+  # 4. Backup Service — daily DB dumps with retention pruning
+  backup:
+    image: postgres:15-alpine
+    container_name: wheel_backup
+    depends_on:
+      - postgres-db
+    environment:
+      - DB_HOST=postgres-db
+      - DB_USER=wheel_admin
+      - DB_PASSWORD=${DB_PASSWORD:?set in .env}
+      - DB_NAME=wheel_state
+    volumes:
+      - ./backup/entrypoint.sh:/entrypoint.sh:ro
+      - ./backups:/backups
+    entrypoint: ["/bin/bash", "/entrypoint.sh"]
+    # Defaults to loop mode (daily at 16:30 ET)
+    # Override with: docker compose run backup backup-now
+    #               docker compose run backup restore /backups/wheel_state_YYYY-MM-DD.sql.gz
+    command: ["loop"]
+    restart: unless-stopped

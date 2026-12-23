@@ -1,0 +1,10 @@
+.env
+.env.*
+jts.ini*
+pgdata/
+backups/
+logs/
+reports/
+screening_logs/
+*.md
+.git/

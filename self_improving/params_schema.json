@@ -1,0 +1,585 @@
+{
+  "version": 1,
+  "updated_at": "2026-01-01T00:00:00+00:00",
+  "updated_by": "initial",
+  "change_reason": "Initial published parameters.",
+  "strategies": {
+    "zero_dte": {
+      "description": "0DTE PUT + CC engines (shared parameters). Parked: off by default, and the optimizer skips this strategy (see PARKED_STRATEGIES in self_improving/optimizer.py).",
+      "parked": true,
+      "parked_reason": "Negative edge in paper trading.",
+      "params": {
+        "zero_dte_delta": {
+          "value": 0.2,
+          "type": "float",
+          "min": 0.05,
+          "max": 0.4,
+          "description": "Target absolute delta for 0DTE strike selection. 0.10 = ~10% ITM probability. Higher delta = higher premium, higher assignment risk."
+        },
+        "zero_dte_min_premium": {
+          "value": 0.1,
+          "type": "float",
+          "min": 0.05,
+          "max": 0.5,
+          "description": "Minimum option premium (credit) to enter a trade. Trades below this are skipped."
+        },
+        "zero_dte_profit_target_pct": {
+          "value": 0.85,
+          "type": "float",
+          "min": 0.3,
+          "max": 0.95,
+          "description": "Profit target: BTC when bid <= entry_premium \u00d7 (1 \u2212 this). 0.75 = close at 75% of max profit."
+        },
+        "zero_dte_stop_loss_enabled": {
+          "value": false,
+          "type": "bool",
+          "min": null,
+          "max": null,
+          "description": "Enable stop-loss exits. Disabled by default."
+        },
+        "zero_dte_stop_loss_pct": {
+          "value": 0.3,
+          "type": "float",
+          "min": 0.3,
+          "max": 2.0,
+          "description": "Stop-loss: BTC when bid >= entry_premium \u00d7 (1 + this). Only active when stop_loss_enabled=true."
+        },
+        "zero_dte_gap_check_enabled": {
+          "value": true,
+          "type": "bool",
+          "min": null,
+          "max": null,
+          "description": "Enable gap filter at market open. Skips trading if overnight gap exceeds max_gap_pct."
+        },
+        "zero_dte_max_gap_pct": {
+          "value": 0.75,
+          "type": "float",
+          "min": 0.25,
+          "max": 2.0,
+          "description": "Maximum overnight gap (%) allowed before skipping 0DTE entry. Only active when gap_check_enabled=true."
+        },
+        "zero_dte_entry_delay_minutes": {
+          "value": 10,
+          "type": "int",
+          "min": 0,
+          "max": 30,
+          "description": "Minutes after market open (09:30 ET) to wait before starting entries. Lets the opening auction settle."
+        },
+        "zero_dte_latest_entry_time": {
+          "value": "11:00",
+          "type": "time",
+          "min": null,
+          "max": null,
+          "description": "Latest ET time to enter new 0DTE positions. After this, only monitoring + exits."
+        },
+        "zero_dte_hard_exit_time": {
+          "value": "15:45",
+          "type": "time",
+          "min": null,
+          "max": null,
+          "description": "ET time to force-close all open 0DTE positions. 15 minutes before market close."
+        },
+        "zero_dte_available_pct": {
+          "value": 0.75,
+          "type": "float",
+          "min": 0.25,
+          "max": 1.0,
+          "description": "Fraction of (SettledCash \u2212 buffer) to allocate across 0DTE tickers."
+        },
+        "zero_dte_cash_buffer_pct": {
+          "value": 0.1,
+          "type": "float",
+          "min": 0.05,
+          "max": 0.3,
+          "description": "Cash buffer as % of SettledCash. Keeps powder dry for margin/assignments."
+        },
+        "zero_dte_cash_buffer_min": {
+          "value": 5000,
+          "type": "int",
+          "min": 1000,
+          "max": 25000,
+          "description": "Minimum cash buffer in $. Actual buffer = max(cash_buffer_pct \u00d7 SettledCash, this)."
+        },
+        "zero_dte_entry_max_attempts": {
+          "value": 3,
+          "type": "int",
+          "min": 1,
+          "max": 10,
+          "description": "Max limit order attempts at entry. Escalating slippage per attempt."
+        },
+        "zero_dte_entry_slippage_step": {
+          "value": 0.01,
+          "type": "float",
+          "min": 0.01,
+          "max": 0.1,
+          "description": "Price improvement ($) per entry limit order retry."
+        },
+        "zero_dte_exit_slippage_step": {
+          "value": 0.05,
+          "type": "float",
+          "min": 0.01,
+          "max": 0.2,
+          "description": "Price improvement ($) per hard-exit limit order retry."
+        },
+        "zero_dte_exit_wait_seconds": {
+          "value": 15,
+          "type": "int",
+          "min": 5,
+          "max": 60,
+          "description": "Wait seconds between hard-exit limit order attempts."
+        },
+        "zero_dte_stop_loss_market_fallback": {
+          "value": true,
+          "type": "bool",
+          "min": null,
+          "max": null,
+          "description": "Fire MarketOrder if all limit attempts fail on stop-loss exit. Guarantees fill at any price."
+        },
+        "zero_dte_vix_min": {
+          "value": 12,
+          "type": "float",
+          "min": 8,
+          "max": 20,
+          "description": "Minimum VIX level to trade 0DTE. Below this, premiums are too thin to compensate gamma risk. Source: Tastytrade \u2014 VIX < 12 means complacency; 0DTE premium doesn't cover tail risk. spintwig backtests show degraded 0DTE performance in ultra-low VIX."
+        },
+        "zero_dte_max_consecutive_losses": {
+          "value": 2,
+          "type": "int",
+          "min": 2,
+          "max": 10,
+          "description": "Number of consecutive losing 0DTE trades (across all tickers) before shutting down for the day. Protects against regime-change days and revenge trading. Source: Tastytrade 'The Primary Risks of Selling Short-Term Options' (Kai Zeng, Aug 2024) \u2014 consecutive loss risk is the primary danger of short-dated premium selling."
+        },
+        "zero_dte_theta_entry_window_end": {
+          "value": "14:00",
+          "type": "time",
+          "min": null,
+          "max": null,
+          "description": "End of favorable theta capture window (ET). After this time, gamma risk accelerates faster than theta decay. Only exit management beyond this point. Source: practitioner research \u2014 optimal 0DTE entry window is 10am-1pm ET; gamma dominates in final 2 hours."
+        },
+        "zero_dte_min_open_interest": {
+          "value": 100,
+          "type": "int",
+          "min": 0,
+          "max": 1000,
+          "description": "Minimum open interest for option contracts. Filters illiquid strikes. Source: Tastytrade liquidity guidelines \u2014 OI < 100 means wide spreads and slippage."
+        },
+        "zero_dte_max_bid_ask_spread_pct": {
+          "value": 0.15,
+          "type": "float",
+          "min": 0.05,
+          "max": 0.5,
+          "description": "Maximum bid-ask spread as % of mid price. Reject candidates with wider spreads. Source: CBOE liquidity research \u2014 spreads > 15% of mid erode edge on high-frequency strategies."
+        },
+        "zero_dte_max_contracts_per_ticker": {
+          "value": 10,
+          "type": "int",
+          "min": 1,
+          "max": 20,
+          "description": "Maximum contracts per ticker per day. Caps tail risk on single-name blowups. Source: risk management best practice \u2014 position limits prevent fat-tail wipeouts."
+        },
+        "zero_dte_entry_rsi_min": {
+          "value": 20,
+          "type": "int",
+          "min": 10,
+          "max": 50,
+          "description": "Minimum RSI(14) on underlying for PUT entry. Avoid catching falling knives. If stock RSI < this, skip PUT entry. Source: mean-reversion research \u2014 heavily oversold assets mean-revert but timing is unpredictable intraday; filter protects against momentum continuation."
+        },
+        "zero_dte_entry_rsi_max": {
+          "value": 80,
+          "type": "int",
+          "min": 50,
+          "max": 90,
+          "description": "Maximum RSI(14) on underlying for CC entry. Avoid selling calls into overbought spikes. Source: symmetric logic to PUT entry RSI filter \u2014 overbought conditions can persist intraday."
+        },
+        "zero_dte_vix_max": {
+          "value": 40,
+          "type": "float",
+          "min": 20,
+          "max": 60,
+          "description": "Maximum VIX level to trade 0DTE. Above this, volatility crush risk dominates \u2014 wide swings can breach stops before fills execute. Source: CBOE VIX research \u2014 VIX > 40 indicates crisis vol; 0DTE premium doesn't compensate for gap risk."
+        },
+        "zero_dte_volume_min": {
+          "value": 1000,
+          "type": "int",
+          "min": 0,
+          "max": 10000,
+          "description": "Minimum daily option volume for the specific contract. Below this, fills are unreliable. Source: Tastytrade \u2014 volume < 1000/day means the market maker is the only counterparty."
+        },
+        "zero_dte_trend_filter_enabled": {
+          "value": true,
+          "type": "bool",
+          "min": null,
+          "max": null,
+          "description": "Trend filter: skip all 0DTE PUT entries when SPY is below its SMA (bearish regime). Short puts in downtrends = guaranteed assignment. Only blocks PUT side; CC engine is unaffected."
+        },
+        "zero_dte_trend_filter_sma_period": {
+          "value": 20,
+          "type": "int",
+          "min": 10,
+          "max": 50,
+          "description": "SMA period for trend filter. SPY price < SMA = bearish \u2192 block PUT entries. Common values: 20 (short-term trend), 50 (intermediate). Source: classic trend-following \u2014 sell puts with the trend, not against it."
+        }
+      }
+    },
+    "wheel": {
+      "description": "Wheel strategy: sell CSPs \u2192 if assigned, sell CCs on acquired shares. Trades individual stocks from dynamic screener.",
+      "params": {
+        "target_delta_csp": {
+          "value": 0.27,
+          "type": "float",
+          "min": 0.15,
+          "max": 0.45,
+          "description": "Target delta for CSP strike selection. 0.30 = ~30% ITM probability. Higher delta = more premium, more assignments."
+        },
+        "target_delta_cc": {
+          "value": 0.2,
+          "type": "float",
+          "min": 0.1,
+          "max": 0.4,
+          "description": "Target delta for CC strike selection on assigned shares. Lower than CSP delta to avoid getting called away at a loss."
+        },
+        "target_dte_min": {
+          "value": 25,
+          "type": "int",
+          "min": 14,
+          "max": 45,
+          "description": "Minimum days-to-expiry for new CSP/CC positions. Shorter DTE = faster theta but less premium safety margin."
+        },
+        "target_dte_max": {
+          "value": 45,
+          "type": "int",
+          "min": 21,
+          "max": 60,
+          "description": "Maximum days-to-expiry for new positions. Longer DTE = more premium but slower turnover."
+        },
+        "min_premium": {
+          "value": 0.5,
+          "type": "float",
+          "min": 0.1,
+          "max": 2.0,
+          "description": "Minimum option premium ($) to sell a CSP. Trades below this are skipped."
+        },
+        "max_positions": {
+          "value": 6,
+          "type": "int",
+          "min": 3,
+          "max": 12,
+          "description": "Maximum concurrent CSP positions. A backstop against many small positions \u2014 the capital budget, not this count, is the primary limiter."
+        },
+        "earnings_blackout_days": {
+          "value": 21,
+          "type": "int",
+          "min": 7,
+          "max": 30,
+          "description": "Days before earnings to avoid selling new CSPs. Prevents earnings surprise assignment."
+        },
+        "cash_reserve_pct": {
+          "value": 0.1,
+          "type": "float",
+          "min": 0.05,
+          "max": 0.3,
+          "description": "Fraction of cash to keep unallocated as a safety buffer."
+        },
+        "roll_dte_threshold": {
+          "value": 7,
+          "type": "int",
+          "min": 3,
+          "max": 14,
+          "description": "DTE threshold to trigger CSP rolling. If DTE <= this and ITM, roll to next cycle for net credit."
+        },
+        "profit_close_pct": {
+          "value": 0.4,
+          "type": "float",
+          "min": 0.25,
+          "max": 0.9,
+          "description": "Profit target for BTC: close when premium decayed to (1 \u2212 this) \u00d7 entry. 0.50 = close at 50% of max profit."
+        },
+        "order_max_retries": {
+          "value": 3,
+          "type": "int",
+          "min": 1,
+          "max": 10,
+          "description": "Max limit order attempts for CSP/CC entries."
+        },
+        "order_slippage_step": {
+          "value": 0.01,
+          "type": "float",
+          "min": 0.01,
+          "max": 0.1,
+          "description": "Absolute price improvement ($) per order retry."
+        },
+        "order_slippage_pct": {
+          "value": 0.005,
+          "type": "float",
+          "min": 0.001,
+          "max": 0.02,
+          "description": "Price improvement as % of mid per order retry (0.5%)."
+        },
+        "order_max_slippage": {
+          "value": 0.1,
+          "type": "float",
+          "min": 0.05,
+          "max": 0.5,
+          "description": "Absolute floor ($) for the cumulative retry ladder cap; the effective cap is max(this, order_max_slippage_pct x base price)."
+        },
+        "dynamic_tickers_enabled": {
+          "value": true,
+          "type": "bool",
+          "min": null,
+          "max": null,
+          "description": "Use dynamic screener output for wheel tickers."
+        },
+        "wheel_iv_rank_min": {
+          "value": 25,
+          "type": "float",
+          "min": 0,
+          "max": 70,
+          "description": "Minimum IV Rank (percentile) to sell premium. Below this, premium is thin relative to risk. Source: Tastytrade Market Measures \u2014 selling premium when IV Rank < 25 produces negative expectancy; the volatility risk premium is only compensable in elevated IV environments. NOTE: yfinance fallback path only \u2014 inert on the OptionCharts fast path, which carries no IV or spread data."
+        },
+        "wheel_iv_rank_max": {
+          "value": 90,
+          "type": "float",
+          "min": 50,
+          "max": 100,
+          "description": "Maximum IV Rank to sell premium. Above this, IV is in extreme territory \u2014 assignment risk spikes and premium often continues expanding. Source: Tastytrade \u2014 IV Rank > 90 signals event-driven vol; position sizing should be reduced, not increased."
+        },
+        "wheel_min_open_interest": {
+          "value": 100,
+          "type": "int",
+          "min": 0,
+          "max": 1000,
+          "description": "Minimum open interest for CSP/CC option contracts. Source: Tastytrade liquidity guidelines."
+        },
+        "wheel_max_bid_ask_spread_pct": {
+          "value": 0.1,
+          "type": "float",
+          "min": 0.02,
+          "max": 0.3,
+          "description": "Maximum bid-ask spread as % of mid. Stricter than 0DTE because wheel positions are held longer \u2014 wider spreads compound over rolls. Source: McMillan, 'Options as a Strategic Investment' \u2014 spread costs are the largest hidden drag on premium-selling strategies. NOTE: yfinance fallback path only \u2014 inert on the OptionCharts fast path, which carries no IV or spread data."
+        },
+        "wheel_max_consecutive_rolls": {
+          "value": 3,
+          "type": "int",
+          "min": 1,
+          "max": 8,
+          "description": "Maximum consecutive rolls before taking assignment. Rolling endlessly turns a losing trade into a long-term capital trap. Source: spintwig backtesting \u2014 rolling beyond 3x degrades expectancy; better to take assignment and sell CCs."
+        },
+        "wheel_min_roll_credit": {
+          "value": 0.05,
+          "type": "float",
+          "min": 0.0,
+          "max": 0.5,
+          "description": "Minimum net credit ($) to execute a roll. Rolls for $0.01 debit are noise \u2014 you're paying commissions to extend a losing position. Source: Tastytrade roll mechanics \u2014 always roll for net credit; zero or negative credit means the market is telling you to exit."
+        },
+        "wheel_assignment_recovery_delta": {
+          "value": 0.25,
+          "type": "float",
+          "min": 0.1,
+          "max": 0.45,
+          "description": "CC delta target specifically for assigned shares (vs fresh CSPs). Recovery CCs may use a more aggressive delta to accelerate cost-basis reduction. Source: wheel strategy practitioners \u2014 separate delta for 'recovery mode' prevents locking in losses with too-far-OTM calls."
+        },
+        "wheel_stock_trend_filter_enabled": {
+          "value": true,
+          "type": "bool",
+          "min": null,
+          "max": null,
+          "description": "Require stock price above 200 SMA before selling CSPs. Selling puts on stocks in downtrends increases assignment risk dramatically. Source: spintwig backtesting \u2014 CSPs on stocks below 200 SMA have 2x assignment rate and negative expectancy."
+        },
+        "wheel_rsi_min": {
+          "value": 30,
+          "type": "int",
+          "min": 10,
+          "max": 50,
+          "description": "Minimum RSI(14) for CSP entry on the underlying. Avoid selling puts on stocks with RSI < this \u2014 momentum is against you. Source: mean-reversion premium selling \u2014 sell when RSI is neutral-to-oversold, not when crashing."
+        },
+        "wheel_fomc_blackout_enabled": {
+          "value": false,
+          "type": "bool",
+          "min": null,
+          "max": null,
+          "description": "Avoid opening new wheel positions on FOMC days. Fed announcements cause instant IV crush + directional gaps. Source: CBOE research \u2014 FOMC days have 2-3x normal realized vol; premium collected beforehand doesn't compensate."
+        },
+        "wheel_manage_dte": {
+          "value": 21,
+          "type": "int",
+          "min": 14,
+          "max": 28,
+          "description": "DTE at which to proactively close or roll positions regardless of P&L. Tastytrade research shows managing at 21 DTE improves consistency and reduces tail risk for all delta strategies. Source: Tastytrade 'Selling Options Yields Consistent Success' (Kai Zeng, Sep 2024): 'Exiting positions 21 days before expiration smoothed the results.'"
+        },
+        "wheel_max_position_pct": {
+          "value": 0.25,
+          "type": "float",
+          "min": 0.05,
+          "max": 0.3,
+          "description": "Maximum collateral for any single CSP, as a fraction of wheel_max_capital (NOT of Net Liquidation Value). 0.25 of a $50k budget = $12,500 = max strike $125 = ~4 concurrent positions. Sized to the wheel's own capital slice so it cannot scale with money the wheel is not allowed to touch."
+        },
+        "wheel_cc_min_distance_pct": {
+          "value": 0.0,
+          "type": "float",
+          "min": 0.0,
+          "max": 0.1,
+          "description": "Minimum % above net cost basis for CC strike. 0.02 = require 2% above cost. Prevents selling calls below acquisition price and locking in losses. Source: Option Alpha wheel guide \u2014 'covered calls are typically sold at or above a pre-determined profit target.'"
+        },
+        "wheel_min_stock_price": {
+          "value": 10,
+          "type": "float",
+          "min": 5,
+          "max": 50,
+          "description": "Minimum underlying stock price to qualify for wheel trading. Filters penny stocks and low-float names. Source: industry standard \u2014 avoid stocks < $10 for liquidity/volatility concerns."
+        },
+        "wheel_max_stock_price": {
+          "value": 134,
+          "type": "float",
+          "min": 20,
+          "max": 200,
+          "description": "Maximum underlying share price for wheel trading. Intersected at runtime with the ceiling derived from wheel_max_capital x wheel_max_position_pct, so this can tighten the limit but never loosen it past what the budget can secure."
+        },
+        "wheel_min_avg_volume": {
+          "value": 1000000,
+          "type": "int",
+          "min": 100000,
+          "max": 10000000,
+          "description": "Minimum 30-day average daily share volume for underlying. Ensures liquidity for fills and assignment handling. Source: universal practitioner rule; Option Alpha screener filters."
+        },
+        "wheel_assignment_mode": {
+          "value": "accept",
+          "type": "string",
+          "min": null,
+          "max": null,
+          "description": "Strategy for CSP assignment handling. 'accept' = take shares, sell CC next cycle. 'avoid' = aggressively roll ITM puts to prevent assignment. 'hybrid' = roll once, accept if still ITM after. Source: Option Alpha wheel guide."
+        },
+        "wheel_max_cc_positions": {
+          "value": 10,
+          "type": "int",
+          "min": 3,
+          "max": 20,
+          "description": "Maximum concurrent covered call positions (assigned shares being managed). Caps how many assignments can accumulate before system must prioritize recovery. Source: practitioner experience \u2014 too many assigned positions ties up capital and reduces diversification."
+        },
+        "wheel_max_per_sector": {
+          "value": 2,
+          "type": "int",
+          "min": 1,
+          "max": 5,
+          "description": "Maximum concurrent CSP/CC positions in a single GICS sector. Prevents overconcentration in correlated names (e.g., all tech crashing together). Source: Option Alpha wheel strategy guide \u2014 emphasizes diversification across tickers and sectors."
+        }
+      }
+    },
+    "risk": {
+      "description": "Cross-cutting risk management parameters. Applied across ALL engines. Takes precedence over per-strategy parameters when limits are hit.",
+      "params": {
+        "max_daily_loss": {
+          "value": 5000,
+          "type": "float",
+          "min": 500,
+          "max": 50000,
+          "description": "Maximum realized loss ($) per trading day across all strategies. If cumulative P&L drops below -this, all engines stop entering new trades. Existing positions still managed to exit. Source: proprietary trading firm risk rule \u2014 daily loss limits prevent revenge trading and spiral behavior."
+        },
+        "max_daily_loss_enabled": {
+          "value": false,
+          "type": "bool",
+          "min": null,
+          "max": null,
+          "description": "Enable daily loss limit. Disabled initially until calibration data collected."
+        },
+        "max_portfolio_notional_pct": {
+          "value": 2.0,
+          "type": "float",
+          "min": 0.5,
+          "max": 5.0,
+          "description": "Maximum total notional of CSP positions as % of Net Liquidation Value. If notional/NLV > this, stop selling new CSPs. Source: portfolio margin risk framework \u2014 notional leverage > 5x amplifies tail risk beyond recovery."
+        },
+        "max_single_ticker_pct": {
+          "value": 25,
+          "type": "float",
+          "min": 10,
+          "max": 50,
+          "description": "Maximum % of total deployed capital in any single ticker. Prevents concentration blowups (e.g., 100% in NVDA during a -15% day). Source: MPT diversification research \u2014 single-stock risk dominates at >25% allocation."
+        },
+        "max_drawdown_pct": {
+          "value": 20,
+          "type": "float",
+          "min": 5,
+          "max": 40,
+          "description": "Maximum trailing drawdown from peak NLV before all engines stop. Requires manual review to resume. Source: hedge fund risk management \u2014 20% drawdown triggers mandatory risk committee review."
+        },
+        "max_drawdown_enabled": {
+          "value": false,
+          "type": "bool",
+          "min": null,
+          "max": null,
+          "description": "Enable max drawdown circuit breaker. Disabled initially."
+        },
+        "vix_regime_enabled": {
+          "value": false,
+          "type": "bool",
+          "min": null,
+          "max": null,
+          "description": "Enable VIX-based position sizing. When active, position sizes scale based on VIX level relative to thresholds."
+        },
+        "vix_high_threshold": {
+          "value": 25,
+          "type": "float",
+          "min": 15,
+          "max": 35,
+          "description": "VIX level considered 'elevated'. Above this, position sizes scaled by vix_high_multiplier. Source: CBOE VIX term structure \u2014 VIX > 25 indicates above-average expected vol; premium is richer but gap risk is higher."
+        },
+        "vix_high_position_multiplier": {
+          "value": 0.75,
+          "type": "float",
+          "min": 0.25,
+          "max": 1.0,
+          "description": "Position size multiplier when VIX > vix_high_threshold. Scales DOWN because high VIX = higher tail risk, even though premiums are richer. Source: Tastytrade \u2014 when VIX is elevated, reduce size, don't increase; the market is pricing in a reason for the fear."
+        },
+        "vix_extreme_threshold": {
+          "value": 40,
+          "type": "float",
+          "min": 30,
+          "max": 60,
+          "description": "VIX level where all premium-selling engines stop entering new trades. Existing positions still managed. Source: CBOE \u2014 VIX > 40 historically coincides with financial crises (2008, 2020); premium selling in these regimes produces catastrophic tail losses."
+        },
+        "vix_extreme_action": {
+          "value": "no_new_entries",
+          "type": "string",
+          "min": null,
+          "max": null,
+          "description": "Action when VIX exceeds extreme threshold. Options: 'no_new_entries' (manage existing, no new trades), 'close_all' (liquidate everything), 'alert_only' (notify but continue)."
+        },
+        "max_margin_utilization": {
+          "value": 0.6,
+          "type": "float",
+          "min": 0.3,
+          "max": 0.8,
+          "description": "Maximum margin/buying power utilization as fraction of total available. When exceeded: no new positions, begin reducing exposure. Prevents margin calls during volatility expansion. Source: Tastytrade 'How Option Delta Impact Buying Power' (Kai Zeng, Apr 2024) \u2014 BP expansion risk warning."
+        },
+        "max_margin_utilization_enabled": {
+          "value": false,
+          "type": "bool",
+          "min": null,
+          "max": null,
+          "description": "Enable margin utilization circuit breaker. Disabled initially."
+        },
+        "weekly_loss_limit": {
+          "value": 10000,
+          "type": "float",
+          "min": 1000,
+          "max": 50000,
+          "description": "Maximum realized loss ($) across all engines in a rolling 5-trading-day window. Less tight than daily limit but prevents slow bleeding. Source: institutional risk management \u2014 multi-timeframe controls."
+        },
+        "weekly_loss_limit_enabled": {
+          "value": false,
+          "type": "bool",
+          "min": null,
+          "max": null,
+          "description": "Enable weekly loss limit. Disabled initially until calibration data collected."
+        },
+        "vix_low_threshold": {
+          "value": 15,
+          "type": "float",
+          "min": 10,
+          "max": 20,
+          "description": "VIX below this = low vol / complacent regime. Normal sizing, all engines active. Source: CBOE VIX methodology \u2014 historical median ~17-19. Below 15 historically signals complacency risk."
+        }
+      }
+    }
+  }
+}

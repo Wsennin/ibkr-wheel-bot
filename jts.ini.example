@@ -1,0 +1,39 @@
+; IB Gateway configuration — template.
+;
+; Copy to jts.ini before the first `docker compose up`; docker-compose.yml
+; bind-mounts ./jts.ini into /home/ibgateway/Jts/jts.ini, so the container
+; will not start without it. jts.ini itself is gitignored: the Gateway
+; rewrites the file on every restart (reordering keys, bumping the SSL
+; certificate date, saving window geometry).
+;
+; It is also where the Gateway persists the 2FA device-trust token once a
+; live login has been approved. Nothing
+; here should ever be committed after that point.
+;
+; Only the settings that matter for a reproducible headless setup are kept
+; below. Everything omitted — window size, locale, colour palette, screen
+; height, SSL cert dates — is written by the Gateway on first run.
+
+[IBGateway]
+; The API is the entire point of running headless.
+ApiOnly=true
+; Docker containers on the same network connect through the mapped port; the
+; loopback entry covers a Gateway and client sharing a host.
+TrustedIPs=127.0.0.1
+LocalServerPort=4000
+RemoteHostOrderRouting=ndc1.ibllc.com
+RemotePortOrderRouting=4001
+WriteDebug=false
+
+[Logon]
+; p = paper, l = live. The bot reads its own mode from config/.env — this
+; only controls which server the Gateway logs in to.
+tradingMode=p
+useRemoteSettings=false
+UseSSL=true
+TimeZone=Africa/Abidjan
+Locale=en
+
+[Communication]
+Peer=zdc1.ibllc.com:4001
+Region=usr
